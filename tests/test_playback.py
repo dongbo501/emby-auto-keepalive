@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -43,6 +45,64 @@ async def test_negotiation(mode, method):
         assert session["PlayMethod"] == method and url.startswith(cfg.url + "/Videos/")
         with pytest.raises(EmbyError):
             media_url(c, "https://wrong.example/x")
+
+
+@pytest.mark.parametrize(
+    "limits,media,accepted",
+    [
+        ({}, {}, True),
+        ({}, {"Bitrate": 350_000_000, "MediaStreams": [{"Type": "Video", "Height": 8640}]}, True),
+        ({"bitrate": 350_000_000}, {"Bitrate": 350_000_000}, True),
+        ({"height": 8640}, {"MediaStreams": [{"Type": "Video", "Height": 8640}]}, True),
+        ({"bitrate": 25_500_000}, {"Bitrate": 25_500_001}, False),
+        ({"height": 4320}, {"MediaStreams": [{"Type": "Video", "Height": 8640}]}, False),
+        ({"height": 1080}, {}, False),
+        ({"bitrate": 8_000_000}, {}, False),
+    ],
+)
+async def test_direct_play_optional_limits(limits, media, accepted):
+    cfg = Server(
+        name="test",
+        url="http://example.test",
+        user_id="u",
+        token="t",
+        authentication="token",
+        quality="direct",
+        **limits,
+    )
+
+    def reply(req):
+        body = json.loads(req.content)
+        profile = body["DeviceProfile"]
+        for data, field in (
+            (body, "MaxStreamingBitrate"),
+            (profile, "MaxStreamingBitrate"),
+            (profile, "MaxStaticBitrate"),
+        ):
+            if "bitrate" in limits:
+                assert data[field] == limits["bitrate"]
+            else:
+                assert field not in data
+        if "height" in limits:
+            assert profile["CodecProfiles"][0]["Conditions"][0]["Value"] == str(limits["height"])
+        else:
+            assert "CodecProfiles" not in profile
+        assert body["EnableDirectPlay"] and not body["EnableTranscoding"]
+        return httpx.Response(
+            200,
+            json={
+                "PlaySessionId": "p",
+                "MediaSources": [{"Id": "src", "SupportsDirectPlay": True, **media}],
+            },
+        )
+
+    async with Emby(cfg, "id", httpx.MockTransport(reply)) as client:
+        if accepted:
+            session, url = await negotiate(client, "movie")
+            assert session["PlayMethod"] == "DirectPlay" and "Static=true" in url
+        else:
+            with pytest.raises(EmbyError, match="没有符合"):
+                await negotiate(client, "movie")
 
 
 async def test_unconfirmed_watch_change():

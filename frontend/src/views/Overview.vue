@@ -130,7 +130,7 @@ const cards = computed(() =>
         <b>{{ s.form.name }}</b
         ><span
           >{{ Math.floor(s.cycle.seconds) }} /
-          {{ s.form.target_minutes * 60 }} 秒</span
+          {{ s.cycle.target_seconds }} 秒</span
         >
       </div>
     </section>

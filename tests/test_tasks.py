@@ -3,7 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from backend.emby import EmbyError
-from backend.tasks import plan
+from backend.tasks import cycle_target, plan
 
 
 def server(admin, **overrides):
@@ -27,6 +27,38 @@ def test_calendar():
     )
     assert datetime.fromtimestamp(end, zone).hour == 12
     assert datetime.fromtimestamp(run, zone).hour == 3
+
+
+def test_cycle_target_range_is_stable_and_legacy_is_fixed():
+    config = {"target_minutes": 42.5}
+    row = {"device": "one-server", "anchor": 100.5}
+    assert cycle_target(row, config) == 2550
+    assert cycle_target(row, config | {"target_max_minutes": 42.5}) == 2550
+    config["target_max_minutes"] = 62.5
+    targets = [cycle_target(row | {"anchor": n}, config) for n in range(20)]
+    assert all(2550 <= target <= 3750 for target in targets)
+    assert len(set(targets)) > 1
+    assert cycle_target(row, config) == cycle_target(row.copy(), config.copy())
+
+
+def test_range_snapshot_after_failure_and_edit(admin, app):
+    sid = server(admin, target_minutes=35, target_max_minutes=50)
+    path = "/api/servers/" + sid
+    (row,) = admin.get("/api/servers").json()
+    target = row["cycle"]["target_seconds"]
+    assert 2100 <= target <= 3000
+    assert admin.put(path, json=row["form"] | {"target_max_minutes": 34}).status_code == 422
+    first = admin.post(path + "/run").json()["id"]
+    app.state.tasks.update(first, status="failed", seconds=10)
+    saved = admin.put(
+        path, json=row["form"] | {"target_minutes": 1, "target_max_minutes": 2}
+    ).json()
+    assert saved["cycle"]["target_seconds"] == target
+    assert saved["cycle"]["remaining_seconds"] == target - 10
+    second = admin.post(path + "/run").json()["id"]
+    assert app.state.db.rows("SELECT seconds,target FROM tasks WHERE id=?", (second,)) == [
+        {"seconds": 10, "target": target}
+    ]
 
 
 async def test_claim_progress_restart_and_missed_schedule(admin, app):

@@ -56,6 +56,7 @@ const defaults = () => ({
   advance_cycle: true,
   cycle_days: 30,
   target_minutes: 60,
+  target_max_minutes: null,
   early_days: 1,
   at: "03:00",
   jitter_minutes: 0,
@@ -65,8 +66,8 @@ const defaults = () => ({
   min_minutes: 1,
   randomize: true,
   quality: "auto",
-  height: 1080,
-  bitrate: 8000000,
+  height: null,
+  bitrate: null,
   watch_action: "preserve",
   notify: true,
   bark_group: "",
@@ -77,6 +78,12 @@ const defaults = () => ({
   profile: "default",
   profile_source: "",
   client: baseClient(),
+});
+const bitrateMbps = computed<number | string>({
+  get: () => form.value?.bitrate == null ? "" : form.value.bitrate / 1_000_000,
+  set: (value) => {
+    form.value.bitrate = value === "" ? null : Math.round(Number(value) * 1_000_000);
+  },
 });
 async function load() {
   [list.value, profiles.value, playbackSources.value] = await Promise.all([
@@ -130,7 +137,7 @@ async function save() {
     await api(
       "servers" + (sid.value ? "/" + sid.value : ""),
       sid.value ? "PUT" : "POST",
-      f,
+      { ...f, height: f.height || null, target_max_minutes: f.target_max_minutes || null },
     );
     form.value = null;
     await load();
@@ -271,7 +278,17 @@ async function watchAction(op: string) {
             type="number"
             step="0.1"
             min="0.1"
+            max="1440"
             required /></label
+        ><label
+          >随机时长上限（分钟，可选）<input
+            v-model.number="form.target_max_minutes"
+            type="number"
+            step="0.1"
+            :min="form.target_minutes || 0.1"
+            max="1440"
+            aria-describedby="duration-help"
+            placeholder="留空使用固定时长" /></label
         ><label
           >提前执行（天）<input
             v-model.number="form.early_days"
@@ -294,6 +311,7 @@ async function watchAction(op: string) {
             max="8"
         /></label>
       </div>
+      <p id="duration-help">填写上限后，每个周期在目标时长和上限之间随机取值。留空使用固定时长。</p>
       <label class="check"
         ><input v-model="form.automatic" type="checkbox" />自动执行任务</label
       ><label class="check"
@@ -306,8 +324,7 @@ async function watchAction(op: string) {
     <section class="panel">
       <h2>播放设置</h2>
       <p id="server-quality-help">
-        本机按实时速度拉流，无需解码。选择 Direct Play 可同时避免 Emby
-        服务端转码。
+        Direct Play 按原片码率和高度筛选，直接拉流，无需本机解码或服务端转码。码率和高度均可留空，表示不限制该项。
       </p>
       <div v-if="libraryOptions.length" class="actions">
         <label v-for="l in libraryOptions" :key="l.id" class="check"
@@ -347,16 +364,20 @@ async function watchAction(op: string) {
             <option value="transcode">Transcoding</option>
           </select></label
         ><label
-          >最大码率（bps）<input
-            v-model.number="form.bitrate"
+          >最大码率（Mbps）<input
+            v-model.number="bitrateMbps"
             type="number"
-            min="128000" /></label
+            min="0.000001"
+            step="0.000001"
+            aria-describedby="server-quality-help"
+            placeholder="不限" /></label
         ><label
           >最大画面高度（px）<input
             v-model.number="form.height"
             type="number"
-            min="144"
-            max="4320" /></label
+            min="1"
+            aria-describedby="server-quality-help"
+            placeholder="不限" /></label
         ><label
           >任务完成后<select v-model="form.watch_action">
             <option value="preserve">保留观看状态</option>
@@ -498,6 +519,7 @@ async function watchAction(op: string) {
           ['截止时间', date(selected.cycle.deadline)],
           ['下次执行', date(selected.cycle.next)],
           ['剩余天数', selected.cycle.days],
+          ['本期目标（秒）', selected.cycle.target_seconds],
           [
             '有效 / 剩余秒数',
             Math.floor(selected.cycle.seconds) +

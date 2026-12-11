@@ -7,12 +7,12 @@
 在部署目录下载发布版 Compose 文件，然后启动服务。
 
 ```sh
-curl -fLO https://raw.githubusercontent.com/dongbo501/emby-auto-keepalive/v1.0.1/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/dongbo501/emby-auto-keepalive/v1.0.2/docker-compose.yml
 docker compose up -d
 docker compose ps
 ```
 
-Compose 从 GitHub Container Registry 拉取 `ghcr.io/dongbo501/emby-auto-keepalive:1.0.1`，支持 Linux AMD64 和 ARM64。部署只需这一份 Compose 文件，应用配置通过网页保存，无需环境变量或 `.env`。
+Compose 从 GitHub Container Registry 拉取 `ghcr.io/dongbo501/emby-auto-keepalive:1.0.2`，支持 Linux AMD64 和 ARM64。部署只需这一份 Compose 文件，应用配置通过网页保存，无需环境变量或 `.env`。
 
 | 服务 | 默认地址 | 用途 |
 |---|---|---|
@@ -36,6 +36,8 @@ ssh -L 18080:127.0.0.1:18080 -L 18096:127.0.0.1:18096 用户名@服务器地址
 5. 确认服务器已许可自动播放，设置周期、时长、码率和时间。可以手动执行一次，也可以启用自动任务。默认保留原观看状态，可选择在成功后标记未观看并验证进度归零。
 6. 在「系统设置 → Bark 通知」保存 Device Key，发送测试通知并查看投递结果。单台服务器可覆盖目的地和通知分组。
 
+服务器的「保号周期」支持固定或随机观看时长。例如目标时长填 45 分钟、随机时长上限填 75 分钟，每个周期会在 45–75 分钟内取一次值。上限留空使用固定时长。任务详情显示本次实际目标，重试沿用已保存的目标和进度。
+
 ## 采集与配置档
 
 向采集端口发送一条自有客户端测试请求：
@@ -51,7 +53,7 @@ curl -H 'User-Agent: MyApp/1.0' -H 'X-App-Name: MyApp' -H 'X-App-Version: 1.0' \
 
 播放器读取到演示视频后，在「Emby 服务器 → 添加服务器 → 客户端请求头配置 → 配置档 → 播放采集」可直接按播放器名称和版本选择来源。选中后会带入采集到的 `Accept` 和 `Accept-Language`，保留项目客户端身份。相同播放器和版本的多次读取合并为一项，重启后也可选择。服务器单独保存选中时的配置及本机修改。
 
-保号容器用 FFmpeg 的 `-re -c copy` 按实时速度读取媒体包，使用时间戳计算进度，无需在部署设备上逐帧解码。要同时避免 Emby 服务端转码，可在「播放设置 → 播放方式」选择 Direct Play。该模式要求原片符合设置的码率和高度上限。
+保号容器用 FFmpeg 的 `-re -c copy` 按实时速度读取媒体包，使用时间戳计算进度，无需在部署设备上逐帧解码。要同时避免 Emby 服务端转码，可在「播放设置 → 播放方式」选择 Direct Play。最大码率使用 Mbps（1 Mbps = 1,000,000 bps），最大画面高度使用像素。新建服务器时两项默认不限，可以单独填写。Direct Play 按填写的上限筛选原片，并以原码率、原分辨率直传。升级前已保存的上限会继续生效。
 
 也可在宿主机操作当前单容器的演示会话：
 

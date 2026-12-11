@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import math
 import random
 import time
 import uuid
@@ -16,15 +17,28 @@ from .emby import EmbyError
 LIVE = ("queued", "running", "retry")
 
 
-def plan(row, form, timezone):
+def cycle_target(row, form):
+    low = form["target_minutes"] * 60
+    upper = form.get("target_max_minutes")
+    if upper is None or upper == form["target_minutes"]:
+        return low
+    high = upper * 60
+    rng = random.Random(f"duration/{row['device']}/{row['anchor']}")
+    whole_seconds = range(math.ceil(low), math.floor(high) + 1)
+    return rng.choice(whole_seconds) if whole_seconds else rng.uniform(low, high)
+
+
+def plan(row, form, timezone, target=None):
     zone = ZoneInfo(timezone)
     start = datetime.fromtimestamp(row["anchor"], zone)
     deadline = start + timedelta(days=form["cycle_days"])
     day = deadline.date() - timedelta(days=form["early_days"])
     when = datetime.combine(day, datetime.strptime(form["at"], "%H:%M").time(), zone).timestamp()
     jitter = random.Random(f"{row['device']}/{row['anchor']}").randint(0, form["jitter_minutes"] * 60)
+    if target is None:
+        target = cycle_target(row, form)
     return deadline.timestamp(), max(
-        row["anchor"], min(when + jitter, deadline.timestamp() - form["target_minutes"] * 60)
+        row["anchor"], min(when + jitter, deadline.timestamp() - target)
     )
 
 
@@ -44,11 +58,12 @@ class Tasks:
 
     def cycle(self, row):
         config = json.loads(row["form"])
-        deadline, when = plan(row, config, self.state.options.timezone)
         last = self.state.db.rows(
             "SELECT id,status,seconds,target FROM tasks WHERE server_id=? AND anchor=? ORDER BY created DESC LIMIT 1",
             (row["id"], row["anchor"]),
         )
+        target = last[0]["target"] if last else cycle_target(row, config)
+        deadline, when = plan(row, config, self.state.options.timezone, target)
         now = time.time()
         status = (
             "已过期"
@@ -75,7 +90,8 @@ class Tasks:
             "next": when if not last else None,
             "status": status,
             "seconds": seconds,
-            "remaining_seconds": max(0, config["target_minutes"] * 60 - seconds),
+            "target_seconds": target,
+            "remaining_seconds": max(0, target - seconds),
             "days": round((deadline - now) / 86400, 1),
         }
 
@@ -94,10 +110,11 @@ class Tasks:
             raise HTTPException(409, "当前周期已完成，请开启自动进入下一周期")
         # Carry verified media time and unfinished stop/cleanup work across manual retries.
         previous = self.state.db.rows(
-            "SELECT seconds,media FROM tasks WHERE server_id=? AND anchor=? AND status='failed' ORDER BY created DESC LIMIT 1",
+            "SELECT target,seconds,media FROM tasks WHERE server_id=? AND anchor=? AND status='failed' ORDER BY created DESC LIMIT 1",
             (sid, row["anchor"]),
         )
-        credit = min(previous[0]["seconds"], config["target_minutes"] * 60) if previous else 0
+        target = previous[0]["target"] if previous else cycle_target(row, config)
+        credit = min(previous[0]["seconds"], target) if previous else 0
         media = previous[0]["media"] if previous else "[]"
         task_id = uuid.uuid4().hex
         with self.state.db.transaction() as db:
@@ -107,7 +124,7 @@ class Tasks:
                     task_id,
                     sid,
                     row["anchor"],
-                    config["target_minutes"] * 60,
+                    target,
                     time.time(),
                     time.time(),
                     credit,

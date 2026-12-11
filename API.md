@@ -27,6 +27,8 @@
 
 服务器配置字段和校验边界在 `backend/schema.py`，配置档格式在 `backend/profile_model.py`。更新服务器凭据时，空字符串保留相同认证目的地原有值。复制生成独立服务器 ID、独立项目设备标识并关闭自动任务。返回结构不包含密码和 Token。时间字段使用 Unix 秒，媒体的 PositionTicks 使用每秒 10,000,000 ticks。
 
+`target_minutes` 是固定目标或随机范围下限，`target_max_minutes` 是可选上限（分钟）。`cycle.target_seconds` 和任务的 `target` 以秒返回该周期的实际目标。API 的 `bitrate` 仍使用整数 bps，表单换算为十进制 Mbps。`height` 使用像素。两项均接受正整数或 `null`，后者表示不限制。
+
 采集端口 `18096` 的任意测试路径接受 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS、TRACE。保留 `/.well-known/keepalive-health` 用于健康检查。管理页面通过 `/api/capture` 查看结果。
 
 ## 按需演示会话

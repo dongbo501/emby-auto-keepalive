@@ -32,10 +32,8 @@ def media_url(client, path):
 
 
 def device_profile(config):
-    return {
+    profile = {
         "Name": "KeepAlive FFmpeg",
-        "MaxStreamingBitrate": config.bitrate,
-        "MaxStaticBitrate": config.bitrate,
         "DirectPlayProfiles": [{"Type": "Video", "Container": "mp4,mkv,mov,ts,m4v,webm,avi"}],
         "TranscodingProfiles": [
             {
@@ -48,7 +46,11 @@ def device_profile(config):
                 "MaxAudioChannels": "2",
             }
         ],
-        "CodecProfiles": [
+    }
+    if config.bitrate is not None:
+        profile.update(MaxStreamingBitrate=config.bitrate, MaxStaticBitrate=config.bitrate)
+    if config.height is not None:
+        profile["CodecProfiles"] = [
             {
                 "Type": "Video",
                 "Conditions": [
@@ -60,8 +62,8 @@ def device_profile(config):
                     }
                 ],
             }
-        ],
-    }
+        ]
+    return profile
 
 
 async def negotiate(client, item):
@@ -73,7 +75,7 @@ async def negotiate(client, item):
         json={
             "UserId": client.user,
             "DeviceProfile": device_profile(cfg),
-            "MaxStreamingBitrate": cfg.bitrate,
+            **({"MaxStreamingBitrate": cfg.bitrate} if cfg.bitrate is not None else {}),
             "IsPlayback": True,
             "EnableDirectPlay": cfg.quality in ("direct", "auto"),
             "EnableDirectStream": cfg.quality in ("remux", "auto"),
@@ -92,7 +94,10 @@ async def negotiate(client, item):
             (s.get("Height") or 0 for s in src.get("MediaStreams", []) if s.get("Type") == "Video"),
             default=0,
         )
-        fits = 0 < (src.get("Bitrate") or 0) <= cfg.bitrate and 0 < height <= cfg.height
+        bitrate = src.get("Bitrate") or 0
+        fits = (cfg.bitrate is None or 0 < bitrate <= cfg.bitrate) and (
+            cfg.height is None or 0 < height <= cfg.height
+        )
         choices = [
             ("direct", "DirectPlay", fits and src.get("SupportsDirectPlay"), direct),
             (
