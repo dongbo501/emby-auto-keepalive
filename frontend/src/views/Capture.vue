@@ -258,11 +258,8 @@ function save() {
       >
         复制 JSON</button
       ><button
-        @click="
-          action(async () =>
-            emit('profile', await api('profiles/capture/' + selected.id)),
-          )
-        "
+        type="button"
+        @click="emit('profile', selected.id)"
       >
         保存为配置档
       </button>

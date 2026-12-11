@@ -101,9 +101,7 @@ function applyProfile() {
       f.profile === "default"
         ? profiles.value.find((p) => p.default)
         : profileOptions.value.find((p) => p.id === f.profile);
-  f.client = structuredClone(
-    p ? JSON.parse(JSON.stringify(p.client)) : baseClient(),
-  );
+  f.client = p ? JSON.parse(JSON.stringify(p.client)) : baseClient();
   f.profile_source = p?.source || "";
 }
 function edit(s?: any) {

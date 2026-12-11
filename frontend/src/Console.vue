@@ -31,10 +31,13 @@ const links = [
 ] as const;
 const page = ref("overview"),
   mobile = ref(false),
-  draft = ref<any>(null),
+  captureId = ref(""),
   editing = ref(false);
 function sync() {
-  const key = location.hash.slice(1);
+  const hash = location.hash.slice(1);
+  const capture = /^profiles\/capture\/([a-f0-9]{32})$/.exec(hash);
+  const key = capture ? "profiles" : hash;
+  captureId.value = capture?.[1] || "";
   page.value = links.some((l) => l[0] === key) ? key : "overview";
   mobile.value = false;
   problem.value = "";
@@ -48,9 +51,9 @@ function createServer() {
   editing.value = true;
   go("servers");
 }
-function profileFrom(value: any) {
-  draft.value = value;
-  go("profiles");
+function closeCaptureProfile() {
+  history.replaceState(history.state, "", "#profiles");
+  sync();
 }
 onMounted(() => {
   sync();
@@ -108,12 +111,13 @@ const title = computed(() => links.find((l) => l[0] === page.value)?.[1]);
         />
         <Tasks v-else-if="page === 'tasks'" /><Capture
           v-else-if="page === 'capture'"
-          @profile="profileFrom"
+          @profile="go('profiles/capture/' + $event)"
         />
         <Profiles
           v-else-if="page === 'profiles'"
-          :draft="draft"
-          @used="draft = null"
+          :key="captureId"
+          :capture-id="captureId"
+          @close-capture="closeCaptureProfile"
         /><Settings v-else />
       </main>
     </div>

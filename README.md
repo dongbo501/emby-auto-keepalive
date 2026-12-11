@@ -7,12 +7,12 @@
 在部署目录下载发布版 Compose 文件，然后启动服务。
 
 ```sh
-curl -fLO https://raw.githubusercontent.com/dongbo501/emby-auto-keepalive/v1.0.0/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/dongbo501/emby-auto-keepalive/v1.0.1/docker-compose.yml
 docker compose up -d
 docker compose ps
 ```
 
-Compose 从 GitHub Container Registry 拉取 `ghcr.io/dongbo501/emby-auto-keepalive:1.0.0`，支持 Linux AMD64 和 ARM64。部署只需这一份 Compose 文件，应用配置通过网页保存，无需环境变量或 `.env`。
+Compose 从 GitHub Container Registry 拉取 `ghcr.io/dongbo501/emby-auto-keepalive:1.0.1`，支持 Linux AMD64 和 ARM64。部署只需这一份 Compose 文件，应用配置通过网页保存，无需环境变量或 `.env`。
 
 | 服务 | 默认地址 | 用途 |
 |---|---|---|
