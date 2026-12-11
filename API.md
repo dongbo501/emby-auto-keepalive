@@ -19,6 +19,7 @@
 | POST、GET | /api/bark/test、/api/bark/history | 测试入队、查看投递结果 |
 | GET、DELETE | /api/capture | 搜索或清空内存记录；q、path、since、until、limit、offset |
 | GET、PUT | /api/capture/config | 来源 CIDR、容量、响应配置 |
+| GET | /api/capture/playback-sources | 列出可用于服务器表单的演示播放来源，含 id、name、source、client。创建服务器时将来源 id 传入 profile，可传 client 覆盖快照。 |
 | GET、POST | /api/profiles | 列出与新建配置档 |
 | PUT、DELETE | /api/profiles/{id} | 编辑、删除 |
 | POST | /api/profiles/{id}/copy、/api/profiles/{id}/default、/api/profiles/import | 复制、设默认、导入 |

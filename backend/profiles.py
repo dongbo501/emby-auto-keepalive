@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
 
+from . import playback_sources
 from .profile_model import ClientHeaders, Profile, allowed
 
 
@@ -31,6 +32,8 @@ def resolve(db, server):
         profile = public(rows[0]) if rows else None
     elif selected in {"project", "none", "own", "authorized"}:
         profile = None
+    elif selected.startswith("playback-"):
+        profile = playback_sources.get(db, selected)
     else:
         profile = public(record(db, selected))
     if not server.client:

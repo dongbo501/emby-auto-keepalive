@@ -4,14 +4,15 @@
 
 ## 部署
 
-在包含本项目源码和 `docker-compose.yml` 的目录执行：
+在部署目录下载发布版 Compose 文件，然后启动服务。
 
 ```sh
+curl -fLO https://raw.githubusercontent.com/dongbo501/emby-auto-keepalive/v1.0.0/docker-compose.yml
 docker compose up -d
 docker compose ps
 ```
 
-首次启动会构建镜像，需要能够下载基础镜像和构建依赖。部署只使用根目录的一份 Compose 文件，应用配置全部通过网页保存，无需环境变量或 `.env`。
+Compose 从 GitHub Container Registry 拉取 `ghcr.io/dongbo501/emby-auto-keepalive:1.0.0`，支持 Linux AMD64 和 ARM64。部署只需这一份 Compose 文件，应用配置通过网页保存，无需环境变量或 `.env`。
 
 | 服务 | 默认地址 | 用途 |
 |---|---|---|
@@ -46,7 +47,11 @@ curl -H 'User-Agent: MyApp/1.0' -H 'X-App-Name: MyApp' -H 'X-App-Version: 1.0' \
 
 「请求头采集」支持按 UA、客户端、版本、路径和时间筛选。点击「检查」查看记录，再点击另一条记录的「对比」查看变动字段。导出的 JSON 采用相同的脱敏结果。默认保留最近 1000 条，清空或重启会清除内存记录。自定义响应、可信网络及容量在「监听设置」中修改。采集记录包含基本请求信息、脱敏头字段和实际响应字节数。
 
-需要在 App 里登录并播放时，可在「请求头采集 → 演示播放」开启临时演示。用页面给出的独立账号连接同一采集地址，在「演示媒体库」打开「KeepAlive 播放测试」。影片为镜像内的 30 秒 H.264/AAC MP4，支持 HTTP Range 拖动。只有演示登录接口会短暂解析凭据进行校验，请求正文不会进入记录。「结束演示」或容器重启会撤销该轮凭据。测试播放只出现在采集记录中。
+需要在 App 里登录并播放时，可在「请求头采集 → 演示播放」开启临时演示。用页面给出的独立账号连接同一采集地址，在「演示媒体库」打开「KeepAlive 播放测试」。影片为镜像内的 30 秒 H.264/AAC MP4，支持 HTTP Range 拖动。只有演示登录接口会短暂解析凭据进行校验，请求正文不会进入记录。「结束演示」或容器重启会撤销该轮凭据。
+
+播放器读取到演示视频后，在「Emby 服务器 → 添加服务器 → 客户端请求头配置 → 配置档 → 播放采集」可直接按播放器名称和版本选择来源。选中后会带入采集到的 `Accept` 和 `Accept-Language`，保留项目客户端身份。相同播放器和版本的多次读取合并为一项，重启后也可选择。服务器单独保存选中时的配置及本机修改。
+
+保号容器用 FFmpeg 的 `-re -c copy` 按实时速度读取媒体包，使用时间戳计算进度，无需在部署设备上逐帧解码。要同时避免 Emby 服务端转码，可在「播放设置 → 播放方式」选择 Direct Play。该模式要求原片符合设置的码率和高度上限。
 
 也可在宿主机操作当前单容器的演示会话：
 
@@ -65,7 +70,6 @@ docker compose exec -T console python -B -m backend.demo_control stop
 ```sh
 docker compose logs --tail=100 console
 docker compose restart
-docker compose up -d --build
 ```
 
 SQLite 在 `/data` 卷，加密密钥在 `/config` 卷。容器重建会重新挂载两卷。备份时同时保存它们。以下命令会短暂停止服务，再从空闲数据库创建备份：
@@ -77,7 +81,7 @@ docker compose run --rm -T --no-deps --entrypoint tar console -czf - -C / config
 docker compose start console
 ```
 
-恢复到新部署时先准备好项目源码，将上述备份解包到这两个卷，并保持容器用户 UID 10001 可读写，再启动服务。备份同时包含密文和解密密钥，请按凭据管理。删除卷的命令 `docker compose down -v` 会删除管理员和应用数据。
+恢复到新部署时先准备好 Compose 文件，将上述备份解包到这两个卷，并保持容器用户 UID 10001 可读写，再启动服务。备份同时包含密文和解密密钥，请按凭据管理。删除卷的命令 `docker compose down -v` 会删除管理员和应用数据。
 
 同一数据卷只允许一个进程实例。默认限制 2 CPU、768 MiB 内存，临时空间为 64 MiB tmpfs。日志写入容器 stdout，轮转为 5 MB × 2。实时播放、SQLite 提交和采集缓冲分别运行，指标在「系统状态」查看。
 

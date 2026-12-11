@@ -31,6 +31,7 @@ def create_app(
             state.security = Security(config)
             state.servers = servers.Servers(state)
             state.capture = collector or capture.Collector()
+            state.capture.db = state.db
             saved = state.db.rows("SELECT data FROM capture_settings")
             if saved:
                 state.capture.configure(capture.CaptureConfig.model_validate_json(saved[0]["data"]))
@@ -47,6 +48,7 @@ def create_app(
                 yield
             finally:
                 state.capture.ready = False
+                state.capture.db = None
                 await state.tasks.close()
                 await state.bark.close()
         finally:

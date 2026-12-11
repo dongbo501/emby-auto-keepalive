@@ -39,11 +39,28 @@ def test_login_browse_play_capture_and_stop(admin, app, tmp_path):
     assert meta["PlaySessionId"] and meta["MediaSources"][0]["SupportsDirectPlay"]
     appclient.headers.pop("X-Emby-Authorization")
     url = meta["MediaSources"][0]["DirectStreamUrl"]
+    sources_url = "/api/capture/playback-sources"
+    appclient.headers.update(
+        {
+            "User-Agent": "ExamplePlayer/1.2 (Platform)",
+            "Accept": "video/*",
+            "X-Private-Preference": "local",
+        }
+    )
     assert appclient.head(url).headers["content-length"] == str(len(sample))
-    partial = appclient.get(url, headers={"Range": "bytes=3-7"})
+    assert admin.get(sources_url).json() == []
+    partial = appclient.get(url, headers={"Range": "bytes=3-7", "Accept-Language": "zh-CN"})
     assert partial.status_code == 206 and partial.content == sample[3:8]
+    writes = app.state.db.writes
+    assert appclient.get(url).content == sample
     invalid = appclient.get(url, headers={"Range": "bytes=90000-"})
     assert invalid.status_code == 416
+    assert app.state.db.writes == writes
+    (source,) = admin.get(sources_url).json()
+    assert source["name"] == "ExamplePlayer 1.2"
+    assert source["client"]["headers"] == {"accept": "video/*", "accept-language": "zh-CN"}
+    assert source["client"]["user_agent"] == "EmbyAutoKeepAlive/1.0"
+    assert source["client"]["device_id"] == ""
     appclient.headers["X-Emby-Token"] = token
     assert appclient.post("/emby/Sessions/Playing", json={"ItemId": movie["Id"]}).status_code == 204
     assert appclient.post("/emby/Sessions/Playing/Stopped", json={}).status_code == 204

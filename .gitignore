@@ -5,6 +5,7 @@
 /config/
 /data/
 /artifacts/
+/keepalive-backup*.tgz
 __pycache__/
 *.py[cod]
 *.db*

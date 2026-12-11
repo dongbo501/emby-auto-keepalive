@@ -45,4 +45,7 @@ CREATE UNIQUE INDEX one_default_profile ON profiles(is_default) WHERE is_default
     """
 ALTER TABLE deliveries ADD COLUMN destination TEXT NOT NULL DEFAULT '';
     """,
+    """
+CREATE TABLE playback_sources(id TEXT PRIMARY KEY, name TEXT NOT NULL, headers TEXT NOT NULL);
+    """,
 )

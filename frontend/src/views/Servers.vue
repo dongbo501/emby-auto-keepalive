@@ -2,12 +2,13 @@
 import { ref, computed, onMounted } from "vue";
 import { Plus, Server as ServerIcon, ArrowLeft } from "lucide-vue-next";
 import { api } from "../api";
-import { action, date, polling, notice } from "../ui";
+import { action, date, polling } from "../ui";
 import ClientFields from "./ClientFields.vue";
 const props = defineProps<{ startNew: boolean }>(),
   emit = defineEmits(["opened"]);
 const list = ref<any[]>([]),
   profiles = ref<any[]>([]),
+  playbackSources = ref<any[]>([]),
   form = ref<any>(null),
   selected = ref<any>(null),
   sid = ref(""),
@@ -15,6 +16,10 @@ const list = ref<any[]>([]),
   itemId = ref(""),
   watched = ref<any>(null),
   busy = ref(false);
+const profileOptions = computed(() => [
+  ...profiles.value,
+  ...playbackSources.value,
+]);
 const libraryOptions = computed(
   () => list.value.find((s) => s.id === sid.value)?.info?.libraries || [],
 );
@@ -74,9 +79,10 @@ const defaults = () => ({
   client: baseClient(),
 });
 async function load() {
-  [list.value, profiles.value] = await Promise.all([
+  [list.value, profiles.value, playbackSources.value] = await Promise.all([
     api("servers"),
     api("profiles"),
+    api("capture/playback-sources"),
   ]);
   if (selected.value)
     selected.value = list.value.find((x) => x.id === selected.value.id);
@@ -94,7 +100,7 @@ function applyProfile() {
     p =
       f.profile === "default"
         ? profiles.value.find((p) => p.default)
-        : profiles.value.find((p) => p.id === f.profile);
+        : profileOptions.value.find((p) => p.id === f.profile);
   f.client = structuredClone(
     p ? JSON.parse(JSON.stringify(p.client)) : baseClient(),
   );
@@ -301,6 +307,10 @@ async function watchAction(op: string) {
     </section>
     <section class="panel">
       <h2>播放设置</h2>
+      <p id="server-quality-help">
+        本机按实时速度拉流，无需解码。选择 Direct Play 可同时避免 Emby
+        服务端转码。
+      </p>
       <div v-if="libraryOptions.length" class="actions">
         <label v-for="l in libraryOptions" :key="l.id" class="check"
           ><input
@@ -329,7 +339,10 @@ async function watchAction(op: string) {
             min="0"
             step="0.1" /></label
         ><label
-          >播放方式<select v-model="form.quality">
+          >播放方式<select
+            v-model="form.quality"
+            aria-describedby="server-quality-help"
+          >
             <option value="auto">自动协商</option>
             <option value="direct">Direct Play</option>
             <option value="remux">Direct Stream</option>
@@ -374,21 +387,38 @@ async function watchAction(op: string) {
     <section class="panel">
       <h2>客户端请求头配置</h2>
       <div class="fields">
-        <label
-          >配置档<select v-model="form.profile" @change="applyProfile">
+        <label for="server-profile"
+          >配置档<select
+            id="server-profile"
+            name="profile"
+            v-model="form.profile"
+            :aria-describedby="
+              form.profile.startsWith('playback-')
+                ? 'playback-header-help'
+                : undefined
+            "
+            @change="applyProfile"
+          >
             <option value="default">系统默认</option>
             <option value="project">本项目客户端配置</option>
             <option value="own">我的 App 配置</option>
             <option value="authorized">自定义授权配置</option>
             <option value="none">不添加额外请求头</option>
-            <option v-for="p in profiles" :key="p.id" :value="p.id">
-              {{ p.name }}
-            </option>
+            <optgroup v-if="playbackSources.length" label="播放采集">
+              <option v-for="p in playbackSources" :key="p.id" :value="p.id">
+                {{ p.name }}
+              </option>
+            </optgroup>
+            <optgroup v-if="profiles.length" label="已保存的配置档">
+              <option v-for="p in profiles" :key="p.id" :value="p.id">
+                {{ p.name }}
+              </option>
+            </optgroup>
             <option
               v-if="
                 !['default', 'project', 'own', 'authorized', 'none'].includes(
                   form.profile,
-                ) && !profiles.some((p) => p.id === form.profile)
+                ) && !profileOptions.some((p) => p.id === form.profile)
               "
               :value="form.profile"
             >
@@ -402,6 +432,10 @@ async function watchAction(op: string) {
             placeholder="本项目客户端"
         /></label>
       </div>
+      <p v-if="form.profile.startsWith('playback-')" id="playback-header-help">
+        采集来源提供 Accept 和 Accept-Language（如有）。客户端身份默认使用 Emby
+        Auto KeepAlive。
+      </p>
       <template v-if="form.profile !== 'none'"
         ><ClientFields v-model="form.client" />
         <details>

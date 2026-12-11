@@ -88,6 +88,8 @@ async def test_timestamp_gaps_and_no_media(monkeypatch):
             return self.returncode
 
     async def launch(*args, **kwargs):
+        assert args[args.index("-i") - 1] == "-re"
+        assert args[-5:] == ("-c", "copy", "-f", "null", "-")
         return Process()
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", launch)

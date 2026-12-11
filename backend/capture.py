@@ -1,4 +1,6 @@
 import json
+import logging
+import sqlite3
 import time
 from collections import deque
 from ipaddress import ip_address, ip_network
@@ -8,6 +10,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import Field, field_validator
 
+from . import playback_sources
 from .demo import Demo
 from .headers import capture_values, identity, safe_path
 from .schema import Form
@@ -47,6 +50,7 @@ class CaptureConfig(Form):
 class Collector:
     def __init__(self, config=None):
         self.records = deque()
+        self.db = None
         self.demo = Demo()
         self.ready = True
         self.configure(config or CaptureConfig())
@@ -139,8 +143,19 @@ class CaptureTraffic:
                 )
             await send(message)
             if message["type"] == "http.response.body":
+                first_body = record["bytes_sent"] == 0
                 record["bytes_sent"] += len(message.get("body", b""))
                 record["complete"] = not message.get("more_body", False)
+                if (
+                    first_body
+                    and record["bytes_sent"]
+                    and record.get("demo_media")
+                    and self.collector.db
+                ):
+                    try:
+                        playback_sources.observe(self.collector.db, record)
+                    except sqlite3.Error:
+                        logging.getLogger(__name__).exception("保存播放采集来源失败")
 
         return await self.app(scope, receive, measured)
 
@@ -200,6 +215,10 @@ def routes(app, protected):
     @r.get("/config")
     async def config():
         return app.state.capture.config
+
+    @r.get("/playback-sources")
+    async def sources():
+        return playback_sources.options(app.state.db)
 
     @r.put("/config")
     async def configure(body: CaptureConfig):

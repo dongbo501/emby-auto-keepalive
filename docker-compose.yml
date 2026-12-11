@@ -1,7 +1,7 @@
 name: emby-keepalive-console
 services:
   console:
-    build: .
+    image: ghcr.io/dongbo501/emby-auto-keepalive:1.0.0
     init: true
     restart: unless-stopped
     ports:

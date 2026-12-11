@@ -2,12 +2,14 @@
 import { ref, watch } from "vue";
 const value = defineModel<any>({ required: true });
 const raw = ref(""),
-  error = ref("");
+  error = ref(""),
+  textarea = ref<HTMLTextAreaElement | null>(null);
 watch(
   () => value.value,
   () => {
     raw.value = JSON.stringify(value.value.headers || {}, null, 2);
     error.value = "";
+    textarea.value?.setCustomValidity("");
   },
   { immediate: true },
 );
@@ -42,6 +44,7 @@ function parse(input: HTMLTextAreaElement) {
       >User-Agent<input v-model="value.user_agent" required /></label
     ><label class="span"
       >其他非敏感请求头（JSON）<textarea
+        ref="textarea"
         v-model="raw"
         rows="4"
         spellcheck="false"
