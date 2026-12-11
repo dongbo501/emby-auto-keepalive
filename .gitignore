@@ -1,0 +1,16 @@
+/.venv/
+/.test-data/
+/.pytest_cache/
+/.ruff_cache/
+/config/
+/data/
+/artifacts/
+__pycache__/
+*.py[cod]
+*.db*
+*.sqlite*
+*.key
+.env*
+.DS_Store
+frontend/node_modules/
+frontend/dist/
