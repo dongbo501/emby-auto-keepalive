@@ -7,6 +7,7 @@ import socket
 
 import uvicorn
 
+from . import demo_control
 from .capture import Collector, listener
 from .main import create_app
 
@@ -46,11 +47,15 @@ async def main():
                 )
             )
             services.append((server, sock))
+        local_control = await demo_control.listen(capture)
         wait = asyncio.create_task(stop.wait())
         jobs = [asyncio.create_task(s.serve(sockets=[sock])) for s, sock in services]
         try:
             await asyncio.wait([*jobs, wait], return_when=asyncio.FIRST_COMPLETED)
         finally:
+            local_control.close()
+            await local_control.wait_closed()
+            demo_control.SOCKET.unlink(missing_ok=True)
             for service, _ in services:
                 service.should_exit = True
             wait.cancel()

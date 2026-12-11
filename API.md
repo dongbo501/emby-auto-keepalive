@@ -28,6 +28,12 @@
 
 采集端口 `18096` 的任意测试路径接受 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS、TRACE。保留 `/.well-known/keepalive-health` 用于健康检查。管理页面通过 `/api/capture` 查看结果。
 
+## 按需演示会话
+
+管理端 `GET /api/capture/demo` 读取当前演示账号，`POST /api/capture/demo/start` 与 `POST /api/capture/demo/stop` 控制轮次。管理会话受现有 Cookie 和同源写入检查保护。演示令牌仅能访问采集端口的测试内容。
+
+开启期间，采集端提供公共服务器信息、专用用户认证、单影片片库、PlaybackInfo、视频及封面、播放状态上报。支持常见的 `/emby` 前缀和无前缀请求。成功的 AuthenticateByName 返回 User、SessionInfo、AccessToken 和 ServerId。MP4 支持 GET、HEAD 和 Range。普通自定义采集路径沿用配置响应。所有演示字段均在内存中，容器本地只读事件查询通过权限 0600 的 Unix socket 读取同一脱敏环形缓冲。
+
 ## 外部接口核对
 
 - 版本、认证、用户和媒体库使用 GET System/Info/Public、POST Users/AuthenticateByName、GET Users/{Id} 及 GET Users/{UserId}/Views。[SystemService](https://dev.emby.media/reference/RestAPI/SystemService.html) · [UserService](https://dev.emby.media/reference/RestAPI/UserService.html) · [UserViewsService](https://dev.emby.media/reference/RestAPI/UserViewsService.html)

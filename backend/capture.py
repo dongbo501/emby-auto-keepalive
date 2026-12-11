@@ -8,6 +8,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import Field, field_validator
 
+from .demo import Demo
 from .headers import capture_values, identity, safe_path
 from .schema import Form
 
@@ -46,6 +47,7 @@ class CaptureConfig(Form):
 class Collector:
     def __init__(self, config=None):
         self.records = deque()
+        self.demo = Demo()
         self.ready = True
         self.configure(config or CaptureConfig())
         self.listening = False
@@ -55,8 +57,7 @@ class Collector:
         self.networks = [ip_network(net) for net in cfg.networks]
         self.records = deque(self.records, maxlen=cfg.capacity)
 
-    def handle(self, request):
-        started = time.perf_counter()
+    def authorize(self, request):
         if not self.ready or not self.config.enabled:
             raise HTTPException(503, "采集已停用")
         host = request.client.host if request.client else ""
@@ -66,8 +67,11 @@ class Collector:
             allowed = False
         if not allowed:
             raise HTTPException(403, "来源不在可信网络内")
+
+    def snapshot(self, request):
+        host = request.client.host if request.client else ""
         pairs = list(request.headers.items())
-        record = {
+        return {
             "id": uuid4().hex,
             "at": time.time(),
             "method": request.method,
@@ -76,19 +80,15 @@ class Collector:
             "query_names": list(dict.fromkeys(k[:100] for k in request.query_params.keys()))[:64],
             "headers": capture_values(pairs),
             "client": identity(pairs),
-            "status": self.config.status,
+            "status": 0,
+            "bytes_sent": 0,
+            "complete": False,
         }
-        response = (
-            Response(status_code=self.config.status)
-            if self.config.status in (204, 205, 304) or request.method == "HEAD"
-            else JSONResponse(self.config.response, self.config.status)
-        )
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
-        record["duration_ms"] = round((time.perf_counter() - started) * 1000, 3)
-        self.records.appendleft(record)
-        return response
+
+    def ordinary_response(self, request):
+        if self.config.status in (204, 205, 304) or request.method == "HEAD":
+            return Response(status_code=self.config.status)
+        return JSONResponse(self.config.response, self.config.status)
 
     def search(self, q="", path="", since=0, until=0):
         q = q.casefold()
@@ -105,6 +105,46 @@ class Collector:
         ]
 
 
+class CaptureTraffic:
+    def __init__(self, app, collector):
+        self.app, self.collector = app, collector
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["path"] == "/.well-known/keepalive-health":
+            return await self.app(scope, receive, send)
+        request = Request(scope)
+        try:
+            self.collector.authorize(request)
+        except HTTPException as exc:
+            return await JSONResponse({"detail": exc.detail}, exc.status_code)(scope, receive, send)
+        started = time.perf_counter()
+        record = self.collector.snapshot(request)
+
+        async def measured(message):
+            if message["type"] == "http.response.start":
+                record["status"] = message["status"]
+                record["duration_ms"] = round((time.perf_counter() - started) * 1000, 3)
+                state = scope.get("state") or {}
+                if state.get("demo_run"):
+                    record.update(demo_run=state["demo_run"], demo_media=bool(state.get("demo_media")))
+                self.collector.records.appendleft(record)
+                message = dict(
+                    message,
+                    headers=[
+                        *message["headers"],
+                        (b"x-content-type-options", b"nosniff"),
+                        (b"cache-control", b"no-store"),
+                        (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'"),
+                    ],
+                )
+            await send(message)
+            if message["type"] == "http.response.body":
+                record["bytes_sent"] += len(message.get("body", b""))
+                record["complete"] = not message.get("more_body", False)
+
+        return await self.app(scope, receive, measured)
+
+
 def listener(collector):
     from contextlib import asynccontextmanager
 
@@ -118,6 +158,8 @@ def listener(collector):
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
+    app.add_middleware(CaptureTraffic, collector=collector)
+
     @app.get("/.well-known/keepalive-health")
     async def health():
         return {"ok": True}
@@ -126,7 +168,8 @@ def listener(collector):
         "/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"]
     )
     async def record(request: Request, path: str):
-        return collector.handle(request)
+        response = await collector.demo.dispatch(request)
+        return response if response is not None else collector.ordinary_response(request)
 
     return app
 
@@ -164,5 +207,22 @@ def routes(app, protected):
             db.execute("INSERT OR REPLACE INTO capture_settings VALUES(1,?)", (body.model_dump_json(),))
         app.state.capture.configure(body)
         return body
+
+    @r.get("/demo")
+    async def demo_status():
+        return app.state.capture.demo.credentials()
+
+    @r.post("/demo/start")
+    async def demo_start():
+        if not app.state.capture.config.enabled:
+            raise HTTPException(409, "请先启用采集监听")
+        try:
+            return app.state.capture.demo.start()
+        except ValueError as exc:
+            raise HTTPException(503, str(exc)) from None
+
+    @r.post("/demo/stop")
+    async def demo_stop():
+        return app.state.capture.demo.stop()
 
     app.include_router(r)

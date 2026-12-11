@@ -49,6 +49,15 @@ onMounted(() =>
     body.value = JSON.stringify(cfg.value.response, null, 2);
   }),
 );
+const demo = ref<any>(null);
+async function demoAction(operation = "") {
+  await action(async () => {
+    demo.value = await api(
+      "capture/demo" + (operation ? "/" + operation : ""),
+      operation ? "POST" : "GET",
+    );
+  });
+}
 const diff = computed(() => {
   if (!selected.value || !compare.value) return [];
   const a = selected.value.headers,
@@ -84,10 +93,38 @@ function save() {
       <p class="eyebrow">API INSPECTOR</p>
       <h1>请求头采集</h1>
     </div>
-    <button @click="configure = !configure">
-      {{ configure ? "收起配置" : "监听设置" }}
-    </button>
+    <div class="actions">
+      <button @click="demo ? (demo = null) : demoAction()">演示播放</button>
+      <button @click="configure = !configure">
+        {{ configure ? "收起配置" : "监听设置" }}
+      </button>
+    </div>
   </div>
+  <section v-if="demo" class="panel">
+    <h2>App 登录与播放采集</h2>
+    <template v-if="demo.active"
+      ><p>
+        在 App 中连接当前采集地址，登录后打开「演示媒体库」中的「{{
+          demo.title
+        }}」。
+      </p>
+      <dl class="details">
+        <dt>用户名</dt>
+        <dd>{{ demo.username }}</dd>
+        <dt>演示密码</dt>
+        <dd>
+          <code>{{ demo.password }}</code>
+        </dd>
+      </dl>
+      <button @click="demoAction('stop')">结束演示</button></template
+    >
+    <template v-else
+      ><p>开启后会生成专用测试账号，提供一段 30 秒的 H.264 / AAC 视频。</p>
+      <button class="primary" @click="demoAction('start')">
+        开启演示
+      </button></template
+    >
+  </section>
   <form v-if="configure && cfg" class="panel" @submit.prevent="save">
     <h2>监听设置</h2>
     <div class="fields">
